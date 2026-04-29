@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Felix Pago — WhatsApp Churn Analysis</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f5f7;
+      color: #1a1a2e;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: #1a1a2e;
+      color: white;
+      padding: 28px 40px;
+    }
+    .header-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+    .header p { color: #9999bb; font-size: 13px; margin-top: 4px; }
+    .badge {
+      background: #2d2d50;
+      border: 1px solid #3d3d70;
+      color: #aaaacc;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+    }
+
+    /* ── Layout ── */
+    .main { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #888;
+      margin-bottom: 14px;
+    }
+
+    /* ── Stat Cards ── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 36px;
+    }
+    .stat-card {
+      background: white;
+      border-radius: 10px;
+      padding: 20px 24px;
+      border: 1px solid #e8e8f0;
+    }
+    .stat-card .label { font-size: 12px; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-card .value { font-size: 32px; font-weight: 700; color: #1a1a2e; margin: 6px 0 4px; line-height: 1; }
+    .stat-card .sub { font-size: 12px; color: #aaa; }
+    .stat-card.alert .value { color: #e53e3e; }
+    .stat-card.warn .value { color: #dd6b20; }
+    .stat-card.ok .value { color: #276749; }
+
+    /* ── Sections ── */
+    .section { margin-bottom: 40px; }
+
+    .card {
+      background: white;
+      border-radius: 10px;
+      border: 1px solid #e8e8f0;
+      padding: 24px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: #1a1a2e;
+    }
+
+    /* ── Theme Bars ── */
+    .theme-list { display: flex; flex-direction: column; gap: 14px; }
+    .theme-item { }
+    .theme-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .theme-name { font-size: 13px; font-weight: 600; }
+    .theme-pct { font-size: 13px; font-weight: 700; color: #555; }
+    .theme-bar-bg {
+      height: 8px;
+      background: #f0f0f5;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .theme-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.8s ease;
+    }
+    .cat-operations { background: #e53e3e; }
+    .cat-support    { background: #dd6b20; }
+    .cat-product    { background: #3182ce; }
+    .cat-trust      { background: #805ad5; }
+
+    .theme-cat-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      margin-left: 8px;
+    }
+    .tag-operations { background: #fff5f5; color: #c53030; }
+    .tag-support    { background: #fffaf0; color: #c05621; }
+    .tag-product    { background: #ebf8ff; color: #2b6cb0; }
+    .tag-trust      { background: #faf5ff; color: #6b46c1; }
+
+    /* ── Funnel ── */
+    .funnel { display: flex; flex-direction: column; gap: 0; }
+    .funnel-step {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 0;
+      border-bottom: 1px solid #f0f0f5;
+    }
+    .funnel-step:last-child { border-bottom: none; }
+    .funnel-pct {
+      font-size: 22px;
+      font-weight: 800;
+      min-width: 60px;
+      text-align: right;
+    }
+    .funnel-bar-wrap { flex: 1; }
+    .funnel-bar-bg { height: 10px; background: #f0f0f5; border-radius: 5px; overflow: hidden; }
+    .funnel-bar-fill { height: 100%; border-radius: 5px; background: #1a1a2e; }
+    .funnel-label { font-size: 13px; font-weight: 600; min-width: 220px; }
+    .funnel-note { font-size: 11px; color: #aaa; margin-top: 2px; }
+
+    /* ── Segment Cards ── */
+    .segment-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .segment-card {
+      background: white;
+      border-radius: 10px;
+      border: 1px solid #e8e8f0;
+      padding: 20px;
+    }
+    .segment-card h3 { font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+    .segment-stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f5f5fa; font-size: 13px; }
+    .segment-stat:last-child { border-bottom: none; }
+    .segment-stat .sk { color: #888; }
+    .segment-stat .sv { font-weight: 600; }
+
+    /* ── Quotes ── */
+    .quote-section { display: flex; flex-direction: column; gap: 20px; }
+    .quote-group { }
+    .quote-group-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #888;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #f0f0f5;
+    }
+    .quote-cards { display: flex; flex-direction: column; gap: 10px; }
+    .quote-card {
+      background: #fafafa;
+      border: 1px solid #ebebf5;
+      border-left: 3px solid #1a1a2e;
+      border-radius: 6px;
+      padding: 14px 16px;
+    }
+    .quote-original { font-size: 13px; font-style: italic; color: #333; margin-bottom: 4px; }
+    .quote-translation { font-size: 12px; color: #888; margin-bottom: 8px; }
+    .quote-meta { font-size: 11px; color: #aaa; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* ── Recommendations ── */
+    .rec-list { display: flex; flex-direction: column; gap: 16px; }
+    .rec-item {
+      display: flex;
+      gap: 16px;
+      background: white;
+      border: 1px solid #e8e8f0;
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .rec-num {
+      font-size: 20px;
+      font-weight: 800;
+      color: #ddd;
+      min-width: 28px;
+      padding-top: 1px;
+    }
+    .rec-body { }
+    .rec-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .rec-finding { font-size: 13px; color: #666; margin-bottom: 8px; }
+    .rec-action {
+      font-size: 13px;
+      color: #1a1a2e;
+      background: #f8f8fd;
+      border-radius: 6px;
+      padding: 10px 14px;
+      border-left: 3px solid #3182ce;
+    }
+
+    /* ── Risks ── */
+    .risk-list { display: flex; flex-direction: column; gap: 12px; }
+    .risk-item {
+      background: white;
+      border: 1px solid #e8e8f0;
+      border-radius: 8px;
+      padding: 16px 20px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .risk-badge {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+    .risk-critical { background: #fff5f5; color: #c53030; }
+    .risk-high     { background: #fffaf0; color: #c05621; }
+    .risk-medium   { background: #fffff0; color: #975a16; }
+    .risk-body { }
+    .risk-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+    .risk-evidence { font-size: 13px; color: #666; }
+
+    /* ── Note banner ── */
+    .note-banner {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 13px;
+      color: #92400e;
+      margin-bottom: 36px;
+    }
+
+    /* ── Loading / Error ── */
+    #loading, #error {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 300px;
+      font-size: 15px;
+      color: #888;
+    }
+    #error { color: #c53030; flex-direction: column; gap: 8px; }
+    #dashboard { display: none; }
+
+    @media (max-width: 600px) {
+      .header { padding: 20px; }
+      .main { padding: 20px 16px; }
+      .funnel-step { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-inner">
+    <div>
+      <h1>Felix Pago — WhatsApp Churn Analysis</h1>
+      <p id="header-sub">Loading...</p>
+    </div>
+    <div class="badge" id="header-badge">Partnerships Division</div>
+  </div>
+</div>
+
+<div class="main">
+  <div id="loading">Loading analysis_results.json…</div>
+  <div id="error" style="display:none"></div>
+  <div id="dashboard">
+
+    <div class="note-banner" id="note-banner" style="display:none"></div>
+
+    <!-- Stat Cards -->
+    <div class="section">
+      <div class="section-title">Overview</div>
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="label">Conversations Analyzed</div>
+          <div class="value" id="stat-total">—</div>
+          <div class="sub" id="stat-date">—</div>
+        </div>
+        <div class="stat-card alert">
+          <div class="label">Top Churn Risk</div>
+          <div class="value" id="stat-top-risk" style="font-size:16px;padding-top:6px;">—</div>
+          <div class="sub">Critical severity</div>
+        </div>
+        <div class="stat-card warn">
+          <div class="label">Most Common Issue</div>
+          <div class="value" id="stat-top-theme" style="font-size:16px;padding-top:6px;">—</div>
+          <div class="sub" id="stat-top-theme-pct">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Key Drop-off Point</div>
+          <div class="value" id="stat-dropoff" style="font-size:16px;padding-top:6px;">—</div>
+          <div class="sub" id="stat-dropoff-pct">of users reach this step</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Theme Bars -->
+    <div class="section">
+      <div class="section-title">Theme Frequency</div>
+      <div class="card">
+        <div class="card-title">Issues identified across conversations</div>
+        <div class="theme-list" id="theme-list"></div>
+      </div>
+    </div>
+
+    <!-- Drop-off Funnel -->
+    <div class="section">
+      <div class="section-title">Drop-off Funnel</div>
+      <div class="card">
+        <div class="card-title">Where users stop completing their transfer</div>
+        <div class="funnel" id="funnel"></div>
+      </div>
+    </div>
+
+    <!-- Top Retention Risks -->
+    <div class="section">
+      <div class="section-title">Retention Risks</div>
+      <div class="risk-list" id="risk-list"></div>
+    </div>
+
+    <!-- Segment Comparison -->
+    <div class="section">
+      <div class="section-title">Segment Breakdown</div>
+      <div class="segment-grid" id="segment-grid"></div>
+    </div>
+
+    <!-- Customer Quotes -->
+    <div class="section">
+      <div class="section-title">Customer Voice</div>
+      <div class="card">
+        <div class="card-title">Representative quotes by theme</div>
+        <div class="quote-section" id="quote-section"></div>
+      </div>
+    </div>
+
+    <!-- Recommendations -->
+    <div class="section">
+      <div class="section-title">Recommendations</div>
+      <div class="rec-list" id="rec-list"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const ANALYSIS_DATA = {"summary":{"total_conversations":3,"by_segment":{"Active":3},"date_run":"2026-04-29","note":"Sample of 3 manually exported conversations. All users are Active segment (prior transactions). API access pending — full run will include all segments."},"themes":[{"theme_name":"Payment processing failure with no resolution path","category":"operations","frequency":1,"percentage":33,"affected_segments":["Active"],"description":"User's payment was declined repeatedly. Felix Pago and the bank blamed each other. No concrete fix was offered — only 'wait a few hours.' Account was eventually locked for 12 hours after too many failed attempts.","representative_quotes":[{"quote":"Ya me comuniqué con ellos y me mencionan que el error viene de ustedes.","translation":"I already called my bank and they said the error is coming from your side.","user_id":"USER_001"},{"quote":"Necesito hacer un envío lo antes posible.","translation":"I need to make a transfer as soon as possible.","user_id":"USER_001"},{"quote":"Cámbiate de proveedor eh, intentaré con Remitly.","translation":"Switch providers — I'm going to try Remitly.","user_id":"USER_001"}]},{"theme_name":"Multiple agent handoffs without resolution","category":"support","frequency":2,"percentage":67,"affected_segments":["Active"],"description":"Users were transferred between 3–6 agents in a single session. Each new agent asked to be given 2–5 minutes to review, repeating the same script. No agent had context from the previous one. Cases went unresolved.","representative_quotes":[{"quote":"Ya me han dicho lo mismo como tres agentes que los espere tres minutos y nada que solucionan.","translation":"Three agents have already told me the same thing — to wait three minutes — and nothing gets resolved.","user_id":"USER_002"},{"quote":"Ya aburren con lo mismo.","translation":"You're all saying the same thing and it's getting old.","user_id":"USER_002"},{"quote":"Ya van como cinco representantes y dicen lo mismo. ¿Por qué?","translation":"That's about five agents now and they all say the same thing. Why?","user_id":"USER_002"}]},{"theme_name":"Beneficiary modification rules not communicated upfront","category":"product","frequency":2,"percentage":67,"affected_segments":["Active"],"description":"Users discovered mid-support that they cannot change a transfer to a new beneficiary unless they have previously sent money to that person. This rule is not surfaced in the bot flow before users attempt the modification.","representative_quotes":[{"quote":"Por cuestiones de seguridad, no podemos cambiar tu envío a beneficiarios que no tienes añadidos en tu lista.","translation":"For security reasons, we cannot change your transfer to beneficiaries not already on your list.","user_id":"USER_003"},{"quote":"Todo sea por poder recuperar el otro dinero.","translation":"Whatever it takes to recover the other money.","user_id":"USER_003"},{"quote":"Esq yo no quería una cancelación, nomas rectificar los nombres.","translation":"I didn't want a cancellation, I just wanted to correct the name.","user_id":"USER_002"}]},{"theme_name":"Vague resolution timelines","category":"support","frequency":2,"percentage":67,"affected_segments":["Active"],"description":"When users asked 'when can I try again?', agents responded with 'a few hours' with no specific time. Users were left with no actionable next step.","representative_quotes":[{"quote":"En este caso no podría decirte cuánto tiempo deberás esperar, pero dentro de un par de horas podrías intentar de nuevo.","translation":"I can't tell you exactly how long you'll need to wait, but you could try again in a couple of hours.","user_id":"USER_001"},{"quote":"¿A qué hora lo podría intentar?","translation":"What time can I try again?","user_id":"USER_001"}]},{"theme_name":"No phone support available","category":"support","frequency":1,"percentage":33,"affected_segments":["Active"],"description":"User explicitly asked for a direct phone number to call when frustrated by lack of WhatsApp progress.","representative_quotes":[{"quote":"¿Por qué no dan un número de teléfono para llamar directo?","translation":"Why don't you give a phone number to call directly?","user_id":"USER_002"}]},{"theme_name":"Trust erosion — scam concerns","category":"trust","frequency":1,"percentage":33,"affected_segments":["Active"],"description":"After 2.5 hours of unresolved back-and-forth with 5+ agents, a user explicitly questioned whether Felix Pago was a scam.","representative_quotes":[{"quote":"¿No es una estafa?","translation":"Is this a scam?","user_id":"USER_002"},{"quote":"Y si para sacarlo de mi cuenta fue en segundos.","translation":"And yet it took seconds to take the money out of my account.","user_id":"USER_002"}]}],"drop_off_points":[{"step":"Initiated transfer","users_remaining_pct":100,"note":"All 3 users reached this step"},{"step":"Confirmed summary (Sí, correcto)","users_remaining_pct":100,"note":"All users confirmed and attempted payment"},{"step":"Payment link completion","users_remaining_pct":67,"note":"USER_001 failed here repeatedly — card declined / bank blocked"},{"step":"Agent escalation resolved","users_remaining_pct":33,"note":"Only USER_003 reached a successful resolution with agent help"},{"step":"Transfer fully completed","users_remaining_pct":33,"note":"USER_003 completed a workaround transfer. USER_001 and USER_002 did not complete their intended transfers."}],"segment_comparison":{"note":"All 3 conversations in this sample are Active segment users. Churn segment data not yet available — pending API access.","Active":{"count":3,"top_issues":["Payment processing failures","Beneficiary modification limitations","Agent handoff fatigue"],"churn_signals":2,"resolution_rate":"1 of 3 (33%)"}},"top_retention_risks":[{"risk":"Payment failure with no clear fix","severity":"Critical","evidence":"USER_001 attempted payment 6+ times over 2 days. Bank confirmed no issue on their end. Ended conversation threatening to switch to Remitly.","affected_users":["USER_001"]},{"risk":"Agent handoff fatigue destroying trust","severity":"High","evidence":"USER_002 spoke to 6 agents over 2.5 hours. Case unresolved. User questioned if Felix Pago was a scam.","affected_users":["USER_002"]},{"risk":"Friction in beneficiary management forcing workarounds","severity":"Medium","evidence":"USER_003 had to go to an ATM, send a $30 test transfer (+$2.99 fee), just to register a new beneficiary and retry the original stuck transfer.","affected_users":["USER_003"]}],"recommendations":[{"priority":1,"title":"Fix or communicate payment failure clearly","finding":"When a payment fails, Felix Pago and the bank blame each other. The user has no actionable next step.","action":"Build a diagnostic flow that determines whether the failure is on Felix Pago's side or the bank's. Give the user a specific time to retry (e.g., 'Try again at 6:00 PM') rather than 'a couple of hours.' Consider proactively notifying users when the payment system is having issues so they don't spend hours retrying."},{"priority":2,"title":"Implement case ownership — one agent, one case","finding":"Users were handed to 3–6 agents per session with no context passed between them. Each agent re-introduced themselves and asked to review from scratch.","action":"Assign a primary agent who owns the case end-to-end. If they need to escalate, they should brief the next agent before the handoff rather than dropping the user into a queue. Add a case summary visible to all agents."},{"priority":3,"title":"Surface beneficiary modification rules before users hit the wall","finding":"Users discover mid-process that they can't change to a new beneficiary. The workaround (minimum send to register) is non-obvious, requires extra fees, and in one case required an ATM trip.","action":"When a user selects 'Otro Beneficiario' in the modification flow, proactively show their registered beneficiary list and explain the rule upfront. This prevents the surprise and sets expectations."},{"priority":4,"title":"Give specific ETAs, not vague timeframes","finding":"Agents consistently said 'within a few hours' or 'by end of day' when asked how long something would take.","action":"Train agents to give specific times. If the 12-hour lockout is triggered, tell the user exactly what time they can retry: 'Your account will be unlocked at 4:53 AM tomorrow.' Vague answers erode trust faster than honest bad news."},{"priority":5,"title":"Add an escalation path for stuck cases","finding":"Users in unresolved loops explicitly asked for a phone number to call. No such option exists.","action":"Add a 'Call me back' or priority callback option for cases unresolved after 2 agent handoffs. The users who reach 5+ agents are the most at-risk of churning permanently."}]};
+
+document.getElementById('loading').style.display = 'none';
+document.getElementById('dashboard').style.display = 'block';
+render(ANALYSIS_DATA);
+
+function render(d) {
+  const s = d.summary;
+
+  // Header
+  document.getElementById('header-sub').textContent =
+    `${s.total_conversations} conversations · Run date: ${s.date_run} · Felix Pago Partnerships`;
+
+  // Note banner
+  if (s.note) {
+    const nb = document.getElementById('note-banner');
+    nb.style.display = 'block';
+    nb.textContent = 'Note: ' + s.note;
+  }
+
+  // Stat cards
+  document.getElementById('stat-total').textContent = s.total_conversations;
+  document.getElementById('stat-date').textContent = 'Run: ' + s.date_run;
+
+  if (d.top_retention_risks && d.top_retention_risks.length) {
+    document.getElementById('stat-top-risk').textContent = d.top_retention_risks[0].risk;
+  }
+
+  const themes = d.themes || [];
+  const topTheme = themes.reduce((a, b) => b.frequency > a.frequency ? b : a, themes[0] || {});
+  if (topTheme) {
+    document.getElementById('stat-top-theme').textContent = topTheme.theme_name;
+    document.getElementById('stat-top-theme-pct').textContent = topTheme.percentage + '% of conversations';
+  }
+
+  const dropoffs = d.drop_off_points || [];
+  if (dropoffs.length >= 3) {
+    const mid = dropoffs[2];
+    document.getElementById('stat-dropoff').textContent = mid.step;
+    document.getElementById('stat-dropoff-pct').textContent = mid.users_remaining_pct + '% of users reach this step';
+  }
+
+  // Themes
+  const themeList = document.getElementById('theme-list');
+  themes.forEach(t => {
+    const catClass = 'cat-' + t.category;
+    const tagClass = 'tag-' + t.category;
+    const div = document.createElement('div');
+    div.className = 'theme-item';
+    div.innerHTML = `
+      <div class="theme-header">
+        <div class="theme-name">
+          ${t.theme_name}
+          <span class="theme-cat-tag ${tagClass}">${t.category}</span>
+        </div>
+        <div class="theme-pct">${t.percentage}%</div>
+      </div>
+      <div class="theme-bar-bg">
+        <div class="theme-bar-fill ${catClass}" style="width:${t.percentage}%"></div>
+      </div>
+    `;
+    themeList.appendChild(div);
+  });
+
+  // Funnel
+  const funnelEl = document.getElementById('funnel');
+  dropoffs.forEach(step => {
+    const div = document.createElement('div');
+    div.className = 'funnel-step';
+    div.innerHTML = `
+      <div class="funnel-label">
+        <div>${step.step}</div>
+        ${step.note ? `<div class="funnel-note">${step.note}</div>` : ''}
+      </div>
+      <div class="funnel-bar-wrap">
+        <div class="funnel-bar-bg">
+          <div class="funnel-bar-fill" style="width:${step.users_remaining_pct}%"></div>
+        </div>
+      </div>
+      <div class="funnel-pct">${step.users_remaining_pct}%</div>
+    `;
+    funnelEl.appendChild(div);
+  });
+
+  // Risks
+  const riskList = document.getElementById('risk-list');
+  (d.top_retention_risks || []).forEach(r => {
+    const sev = r.severity.toLowerCase();
+    const div = document.createElement('div');
+    div.className = 'risk-item';
+    div.innerHTML = `
+      <div class="risk-badge risk-${sev}">${r.severity}</div>
+      <div class="risk-body">
+        <div class="risk-title">${r.risk}</div>
+        <div class="risk-evidence">${r.evidence}</div>
+      </div>
+    `;
+    riskList.appendChild(div);
+  });
+
+  // Segments
+  const segGrid = document.getElementById('segment-grid');
+  const sc = d.segment_comparison || {};
+  const noteKey = 'note';
+  Object.entries(sc).forEach(([seg, val]) => {
+    if (seg === noteKey) return;
+    if (typeof val !== 'object') return;
+    const div = document.createElement('div');
+    div.className = 'segment-card';
+    const issues = (val.top_issues || []).map(i => `<li style="margin-left:16px;font-size:12px;color:#555">${i}</li>`).join('');
+    div.innerHTML = `
+      <h3>${seg} Users</h3>
+      <div class="segment-stat"><span class="sk">Count</span><span class="sv">${val.count}</span></div>
+      <div class="segment-stat"><span class="sk">Churn signals</span><span class="sv">${val.churn_signals}</span></div>
+      <div class="segment-stat"><span class="sk">Resolution rate</span><span class="sv">${val.resolution_rate}</span></div>
+      <div style="margin-top:12px;font-size:12px;color:#888;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Top Issues</div>
+      <ul>${issues}</ul>
+    `;
+    segGrid.appendChild(div);
+  });
+  if (sc.note) {
+    const noteDiv = document.createElement('div');
+    noteDiv.className = 'segment-card';
+    noteDiv.style.borderStyle = 'dashed';
+    noteDiv.style.color = '#888';
+    noteDiv.style.fontSize = '13px';
+    noteDiv.innerHTML = `<strong style="display:block;margin-bottom:8px">Churn Segment</strong>${sc.note}`;
+    segGrid.appendChild(noteDiv);
+  }
+
+  // Quotes
+  const quoteSection = document.getElementById('quote-section');
+  themes.forEach(t => {
+    const quotes = t.representative_quotes || [];
+    if (!quotes.length) return;
+    const div = document.createElement('div');
+    div.className = 'quote-group';
+    const cards = quotes.map(q => `
+      <div class="quote-card">
+        <div class="quote-original">"${q.quote}"</div>
+        <div class="quote-translation">${q.translation}</div>
+        <div class="quote-meta">${q.user_id}</div>
+      </div>
+    `).join('');
+    div.innerHTML = `
+      <div class="quote-group-title">${t.theme_name}</div>
+      <div class="quote-cards">${cards}</div>
+    `;
+    quoteSection.appendChild(div);
+  });
+
+  // Recommendations
+  const recList = document.getElementById('rec-list');
+  (d.recommendations || []).forEach((r, i) => {
+    const div = document.createElement('div');
+    div.className = 'rec-item';
+    div.innerHTML = `
+      <div class="rec-num">${r.priority || i + 1}</div>
+      <div class="rec-body">
+        <div class="rec-title">${r.title}</div>
+        <div class="rec-finding">${r.finding}</div>
+        <div class="rec-action">${r.action}</div>
+      </div>
+    `;
+    recList.appendChild(div);
+  });
+}
+</script>
+</body>
+</html>
